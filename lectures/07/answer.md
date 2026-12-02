@@ -75,19 +75,75 @@
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
 - どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
+- やったこと：基礎
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：
-- 気づき・疑問：
+・動作：ログから以下を確認した。①時刻は2026-11-30T17:23:43.433000　②使ったモデルはus.amazon.nova-lite-v1.0  ③トークン数は、"inputTokens": 6, "outputTokens": 131, "totalTokens": 137　④実行時間は3444.41 ms
+・公開範囲：
+①CloudFrontの画面URLへのインターネットアクセス：誰にでも可能
+②CloudFrontの画面URLへのログインとチャット利用：llowed_emailsに登録した利用者のみ（サインアップの機能は無い）
+③CloudFrontの画面URLへのログインせずにチャットのAPIを呼ぶと、401のエラーコードが利用者に返される
+
+・構成： terraform state listで得られたリソースの記述で、表の役割と担当リソースの対応は以下。
+　①画面の配信（CDN）：aws_cloudfront_distribution.website
+　②画面ファイルの保存: aws_s3_bucket.websitとaws_s3_object.frontend
+　③利用者の認証：aws_cognito_user_pool.chatbotとaws_cognito_user_pool_client.chatbot
+　④APIの入り口：aws_api_gateway_rest_api.chatbot　
+　⑤アプリの処理：aws_lambda_function.chat
+　⑥答の生成：LambdaがAmazon Bedrockを呼び出し回答を作成。Bedrock利用権限は aws_iam_role_policy.chat_lambda_bedrockで指定
+　⑦ログ：aws_cloudwatch_log_group.chat_lambda　
+・月額試算
+　 使用LLM：Amazon nova2-lite
+   Price per 1M input tokens: US$ 0.3
+   Price per 1M output tokens: US$ 2.5
+
+   一般に与えらえる質問は、演習で与えた質問よりも高度で文章が長くなる。文脈が一つのトピックに即した会話が、平均4回で完結すると仮定して、実際の４会話/トッピクの例（後述する）から、１会話当たりの入力token数と出力token数を観測した。１トピックを構成する4会話は、最初の会話の入力token数は少ないが、4回目の会話の入力は、それまでに履歴も含むので、倍々の規模になる。以下の実際の例では、1っ回目の入力tokenから4回目の入力tokenは、345,526,1044,1548と増加する。平均を取ると、825tokenとなる。一方、4回の回答出力token数は、ほぼ同数で500tokenだった。
+
+   1か月の質問数を、100人/日x10回/人x20日=20,000 token/月とすると。
+
+   月額使用料：US$ 29.5
+
+   計算式(内訳) ：
+   ・入力token使用料：US$0.3/1M tokens x 825tokens x 20,000 tokens　= US$ 4.95
+   ・出力token使用料：US$2.5/1M tokens x 500tokens x 20,000 tokens = US$ 25
+
+     会話例/1トピック：
+     ・米国の現政権のキャッチフレーズはなんでしょうか？
+     ・何故、米国の現政権は、アメリカファーストを唱えているのでしょうか？
+     ・それにしては、イランへの武力攻撃など、米国外には関わらないアメリカファーストとは矛盾する実績がありますが、なぜでしょうか？
+     ・では、グリーンランドを米国領にするとの物議は、アメリカファーストとどういう関係にあるのか？
+
+- AI ツールを使った箇所と、自分で確かめた範囲：宿題・基礎の回答は、全て、自分の目で確かめたもの。
+- 気づき・疑問：前回のCodespaceで既にplanをデプロイ済みで、今回、planの設定に変更がなければ、今回のplanは通常 No changesとなり、再作成は不要で、しかもapplyしなくて構わない。すなわち、
+cd /workspaces/lecture-ai-engineering-2026/simplechat/terraform
+terraform init -backend-config=backend.hcl
+を実行しておけば、
+terraform fmt -check
+terraform validate
+terraform plan -out=day7.tfplan
+を実行しなくとも、
+ $ terraform output -raw cloudfront_url terraform output -raw cloudfront_url
+ の出力で示されたurlにアクセス、ログインすれば、chatbotが使えることが分かった。
 
 ### 実装 の記録
 
 <!-- 実装まで進んだら書きます。 -->
 
-- 変更したところと理由：
+- 変更したところと理由：生成の設定を変える temperatures 0.7→0.01 topP 0.9→1.0とし、LLMがgreedy出力に変更した。
 - plan の差分（最後の行と、変わるリソース）：
+・最後の行は、"Plan: 0 to add, 1 to change, 0 to destroy."
+・変わるソースは、aws_lambda_function.chat
+　source_code_hashが変化："97za2F2JQ5p2DkQFhVZZKgsRebHPG5rElraaqnXIPoM=" -> "JnL+xPgp1ezPJ6Nj/ItgSSO4ZYNUbA/blxSobokGJoM="
 - 変更の前後の結果（同じ質問での違い）：
+・「今日は何日ですか？」という問いに対して、変更前後の違いを下記に示す。変更後は、重要な結果だけを答え、変更前には存在していた、日付の入手に関するユーザへの助言が削除されている。
+・変更前："申し訳ありませんが、リアルタイムの情報を提供できないため、今日の日付を正確に伝えることはできません。しかし、あなたがお住まいの地域のカレンダーやインターネット、スマートフォンなどで簡単に確認できます。\n\nたとえば、日本時間で今日の日付を確認する場合、以下のようにできます：\n\n1. **カレンダー**：カレンダーをチェックする。\n2. **インターネット**：Googleなどの検索エンジンで「今日の日付」と検索する。\n3. **スマートフォン**：スマートフォンのホーム画面やロック画面に日付が表示されていることが多い。\n\nこれらの方法で簡単に今日の日付を確認できます。"
+・変更後：
+"申し訳ありませんが、リアルタイムの情報にアクセスする機能は持っていません。具体的な日付を知りたい場合は、カレンダーや日付を表示するデバイスをご確認いただくことをお勧めします。"
 - 戻し方と、戻した結果：
+・git diffで、aws_lambda_function.chatの差異を確認したのち、
+　$ git restore simplechat/lambda/index.py
+　で回復し、
+  $ git diff
+  で、simplechat/lambda/index.pyが変更前に戻ったことを確認した。
 
 ### 発展1 の記録
 
