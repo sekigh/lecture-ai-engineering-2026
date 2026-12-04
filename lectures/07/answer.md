@@ -45,7 +45,7 @@
       + environment {
           + variables = {
               + "MODEL_ID"                = "us.amazon.nova-lite-v1:0"
-              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::801829805030:role/simplechat-shared-bedrock"
+              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::<ACCOUNT_ID>:role/simplechat-shared-bedrock"
             }
         }
 
@@ -75,7 +75,7 @@
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
 - どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：基礎
+- やったこと：基礎 / 実装
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
 ・動作：ログから以下を確認した。①時刻は2026-11-30T17:23:43.433000　②使ったモデルはus.amazon.nova-lite-v1.0  ③トークン数は、"inputTokens": 6, "outputTokens": 131, "totalTokens": 137　④実行時間は3444.41 ms
 ・公開範囲：
@@ -150,11 +150,33 @@ terraform plan -out=day7.tfplan
 <!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
 
 - 接続先と、使ったモデル：
+・接続先はGoogleapis、使ったモデルはgemini-3.5-flash-lite
 - API の仕様（認証・リクエストとレスポンスの形）：
+・認証の仕様：Gemini APIの認証は、Googleアカウントで毎回ログインする方式ではなく、APIキーをPOST `https://generativelanguage.googleapis.com/v1beta/models/<モデル>:generateContent`のヘッダーに付ける方式である。
+・リクエストとレスポンスの仕様：リクエストは会話と生成設定をJSON形式で記述し、レスポンスは同じくJSON形式である。リクエストの形式は、に、ヘッダーにAPIキーとJSON形式であることを指定し、コンテンツにroleと質問文、過去のモデルの発言を埋め込みをjson化してLLMに送る。レスポンスは、roleと回答文と回答のメタデータをjson形式で受け取る。
 - API キーの渡し方：
+・google_apiはAWS_Secret_Managerに保存し、Lambdaが実行ロールの secretsmanager:GetSecretValue 権限を使い、APIキーを読み取る、そして、index.py がAPIリクエストにx-goog-api-key: <APIキー>のヘッダーを付けてGeminiを呼び出す。
 - 観測した失敗と、その原因・修正の根拠：
+・LLMをgemini-3.5-flash-liteへ切り替えるコード修正は、AI copilotに訊いてコード修正を確認し、一回のterraformのplan,deployで、geminiのchatbotが立ち上がり、質問に対してgeminiが回答することを確認した。一方、この一回目は、LLMが処理した入出力token数と使用料金の出力を、aws logs tailで出力するために必要なコードの追加を失念したが、二回目に修正して最終提出した。
 - 動作の結果（Lambda のログなど）：
+・chatbotのurlをアクセスする際に、ログインしないと、エラーコード401が出て、拒否されることを下記のコマンドで確認した。
+　curl -i -X POST "$(terraform output -raw chat_api_endpoint)" \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"hello","conversationHistory":[]}'
+・geminiとnovaに同じ質問を複数種類行い、回答の違いを観測した。
+　質問１：「今日は何日だが教えて。」、質問２：「何故、米国の現政権は、アメリカファーストを唱えているのでしょうか？」、質問３：「それにしては、イランへの武力攻撃など、米国外には関わらないアメリカファーストとは矛盾する実績がありますが、なぜでしょうか？」、質問４：「では、グリーンランドを米国領にするとの物議は、アメリカファーストとどういう関係にあるのか？」である。回答の差異は、質問１については、ほとんどなく、いずれも、「私にはリアルタイムの日時を正確に把握するためのシステム時計へのアクセスがありません。」である。一方、質問２，３，４の回答では、アメリカファーストのスローガンにも関わらずイラン攻撃など矛盾する行動の理由を聞くと、geminiの方が、アメリカの政策における政策間の微妙なトレドオフを的確に説明しており、novaを上回っている。
+・実行のlogを以下のaws logs tailで確認した。使用モデル、入出力のtoken数、使用金額が得られた。
+　 aws logs tail "/aws/lambda/$(terraform output -raw chat_lambda_function_name)" --since 10m \
+  --filter-pattern '{ $.event = "llm_usage" }'
+2026-12-04T14:22:11.611000+00:00 2026/12/04/[$LATEST]4849ee3b03c741a795c9c34e8c8d3a05 {"event": "llm_usage", "model": "gemini-3.5-flash-lite", "input_tokens": 19, "output_tokens": 590, "total_tokens": 609, "estimated_cost_usd": 0.0014807}
+2026-12-04T14:22:56.392000+00:00 2026/12/04/[$LATEST]4849ee3b03c741a795c9c34e8c8d3a05 {"event": "llm_usage", "model": "gemini-3.5-flash-lite", "input_tokens": 641, "output_tokens": 612, "total_tokens": 1253, "estimated_cost_usd": 0.0017223}
+2026-12-04T14:23:44.723000+00:00 2026/12/04/[$LATEST]4849ee3b03c741a795c9c34e8c8d3a05 {"event": "llm_usage", "model": "gemini-3.5-flash-lite", "input_tokens": 1262, "output_tokens": 335, "total_tokens": 1597, "estimated_cost_usd": 0.0012161}
+2026-12-04T14:25:09.958000+00:00 2026/12/04/[$LATEST]4849ee3b03c741a795c9c34e8c8d3a05 {"event": "llm_usage", "model": "gemini-3.5-flash-lite", "input_tokens": 1646, "output_tokens": 508, "total_tokens": 2154, "estimated_cost_usd": 0.0017638}
+2026-12-04T14:25:28.361000+00:00 2026/12/04/[$LATEST]4849ee3b03c741a795c9c34e8c8d3a05 {"event": "llm_usage", "model": "gemini-3.5-flash-lite", "input_tokens": 2163, "output_tokens": 219, "total_tokens": 2382, "estimated_cost_usd": 0.0011964}
+
 - 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+・plan の最後の行：Plan: 0 to add, 1 to change, 1 to destroy.
+・ログの `Using model："us.amazon.nova-lite-v1:0"
 
 ### 発展2 の記録
 
