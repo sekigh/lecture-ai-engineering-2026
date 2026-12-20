@@ -16,7 +16,13 @@ AIエンジニアリング実践講座（AIE2026）の演習と宿題で使う�
 | Google Colab（T4 GPU、無料枠） | 第2回の LoRA 学習だけに使います | GPU の利用時間に上限があります。終わったらランタイムを削除してください |
 | AWS アカウント（運営が配布） | 第7回のデプロイに使います。`aws sso login` でログインします | 作ったリソースには料金がかかります。**演習・宿題が終わったら片付けてください**（Codespaces を止めても AWS の料金は止まりません） |
 
-自分の PC で動かす場合は、Python 3.12 と [uv](https://docs.astral.sh/uv/) を入れて `uv sync --frozen` を実行し、環境変数 `GEMINI_API_KEY` を設定してください。
+自分の PC で動かす場合は、Python 3.12 と [uv](https://docs.astral.sh/uv/) を入れて `uv sync --frozen` を実行してください。Gemini API キーはリポジトリ直下の `.env` に設定します（`.env` は Git 管理外です）。
+
+```bash
+GEMINI_API_KEY=your-gemini-api-key
+```
+
+ローカルで API キーが必要なコマンドを実行するときは、`uv run --env-file .env ...` の形で `.env` を指定してください。Codespaces では Codespaces secret の環境変数が使われるため、通常どおり `uv run ...` で実行できます。
 
 ## はじめに（第1回）
 
